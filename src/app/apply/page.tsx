@@ -23,7 +23,7 @@ type ToastState = {
 };
 
 const API_URL =
-    "https://styles-dispatch-management-prod.onrender.com/api/v1/driver-applicants/public";
+    "https://styles-dispatch-management-prod.onrender.com/api/v1/driver-applicants/public/styles-trucking";
 
 const initialForm: FormState = {
     firstName: "",
