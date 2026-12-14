@@ -89,7 +89,7 @@ const Header = ({ cdlDriverJobs = false }: { cdlDriverJobs?: boolean }) => {
     {
       id: 3,
       name: "Owner Operator",
-      href: "/#owneroperator",
+      href: "/owneroperator",
     },
     {
       id: 4,
