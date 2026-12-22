@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { ArrowRight, CalendarDays, CheckCircle2, FileText, Handshake, Headphones, House, Snowflake, SlidersHorizontal, Truck } from "lucide-react";
 import Link from "next/link";
 import Stepper, { Step } from "@/components/Stepper";
@@ -32,6 +32,8 @@ const initialForm: OwnerOperatorForm = {
     preferredOperatingArea: "",
 };
 
+const API_URL = "https://styles-dispatch-management-prod.onrender.com/api/v1/owner-operators/public/styles-trucking";
+
 const benefits = [
     { title: "Reefer Freight", description: "Operate in a market we know.", icon: Snowflake },
     { title: "Weekly Settlements", description: "Detailed weekly revenue and deduction breakdowns.", icon: CalendarDays },
@@ -54,15 +56,25 @@ export default function OwnerOperatorPage() {
     const [activeStep, setActiveStep] = useState(1);
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [submitMessage, setSubmitMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
+    const submittingRef = useRef(false);
 
     const updateField = (field: keyof OwnerOperatorForm, value: string) => {
         setForm((current) => ({ ...current, [field]: value }));
         setSubmitMessage(null);
     };
 
-    const ownerOperatorEndpoint = "https://styles-dispatch-management-prod.onrender.com/api/v1/owner-operators";
-
     const isValidEmail = (email: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
+    const cdlExperienceYears = Number(form.cdlExperienceYears);
+    const truckYear = Number(form.truckYear);
+    const isValidExperience =
+        form.cdlExperienceYears.trim() !== "" &&
+        Number.isInteger(cdlExperienceYears) &&
+        cdlExperienceYears >= 0;
+    const isValidTruckYear =
+        form.truckYear.trim() !== "" &&
+        Number.isInteger(truckYear) &&
+        truckYear >= 1900 &&
+        truckYear <= new Date().getFullYear() + 1;
 
     const canProceed = useMemo(() => {
         if (isSubmitting) return false;
@@ -79,41 +91,66 @@ export default function OwnerOperatorPage() {
         }
 
         return Boolean(
-            form.cdlExperienceYears.trim() &&
-            form.truckYear.trim() &&
+            isValidExperience &&
+            isValidTruckYear &&
             form.truckMake.trim() &&
             form.truckModel.trim() &&
             form.preferredOperatingArea.trim()
         );
-    }, [activeStep, form, isSubmitting]);
+    }, [activeStep, form, isSubmitting, isValidExperience, isValidTruckYear]);
 
     const onBeforeNext = async (step: number) => {
         if (step === 1) return canProceed;
+        if (submittingRef.current || !canProceed) return false;
 
+        submittingRef.current = true;
         setIsSubmitting(true);
         setSubmitMessage(null);
 
         try {
-
-            const response = await fetch(ownerOperatorEndpoint, {
+            const response = await fetch(API_URL, {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({
-                    ...form,
-                    cdlExperienceYears: Number(form.cdlExperienceYears),
-                    truckYear: Number(form.truckYear),
+                    firstName: form.firstName.trim(),
+                    lastName: form.lastName.trim(),
+                    phone: form.phone.trim(),
+                    email: form.email.trim(),
+                    currentLocation: form.currentLocation.trim(),
+                    cdlExperienceYears,
+                    truckYear,
+                    truckMake: form.truckMake.trim(),
+                    truckModel: form.truckModel.trim(),
+                    preferredOperatingArea: form.preferredOperatingArea.trim(),
                 }),
             });
 
-            if (!response.ok) throw new Error("Unable to submit your application");
+            const responseText = await response.text();
+            let responseData: { message?: string; error?: string } | null = null;
+
+            try {
+                responseData = JSON.parse(responseText);
+            } catch {
+                console.warn("Owner Operator API response is not valid JSON");
+            }
+
+            if (!response.ok) {
+                throw new Error(
+                    responseData?.message ||
+                    responseData?.error ||
+                    `Failed to submit application (${response.status})`
+                );
+            }
 
             setForm(initialForm);
             setSubmitMessage({ type: "success", text: "Application submitted successfully. Our team will contact you soon." });
             return true;
         } catch (error) {
+            console.error("Owner Operator application submission failed:", error);
             setSubmitMessage({ type: "error", text: error instanceof Error ? error.message : "Something went wrong. Please try again." });
             return false;
         } finally {
+            submittingRef.current = false;
             setIsSubmitting(false);
         }
     };
